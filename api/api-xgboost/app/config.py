@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-MODEL_DIR = BASE_DIR / "model"
+MODEL_DIR = Path(os.getenv("MODEL_DIR", str(BASE_DIR / "model")))
 
 # Alamat website yang boleh memanggil API ini, pisahkan dengan koma.
 # Mencakup semua port localhost umum (5173, 5174, 5175, 3000) dan domain hosting

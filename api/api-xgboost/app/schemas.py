@@ -62,17 +62,19 @@ class InputData(BaseModel):
 
 
 class PredictRequest(BaseModel):
-    model_name: Optional[str] = Field("ensemble", description="xgboost | catboost | ensemble")
-    features: Optional[InputData] = None
+    model_name: Optional[str] = Field(
+        "xgboost", description="Opsional; service ini selalu menggunakan model XGBoost."
+    )
+    features: InputData
 
 
 class BatchIn(BaseModel):
     items: List[InputData] = Field(min_length=1, max_length=1000)
-    model_name: Optional[str] = Field("ensemble", description="xgboost | catboost | ensemble")
+    model_name: Optional[str] = Field("xgboost", description="Hanya model XGBoost.")
 
 
 class PredictionOut(BaseModel):
-    model_name: str = Field("ensemble", description="Nama model yang digunakan")
+    model_name: str = Field("xgboost", description="Nama model yang digunakan")
     probability: float = Field(description="Probabilitas Will_Buy_EV = Yes")
     prediction: int = Field(description="1 jika probability >= threshold, 0 jika tidak")
     prediction_label: str = Field(description="'Yes' atau 'No'")
