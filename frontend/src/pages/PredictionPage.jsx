@@ -8,7 +8,7 @@ import {
   Zap, 
   Info
 } from 'lucide-react';
-import { postPredict, getHealth, API_BASE_URL } from '../services/api';
+import { postPredict, getHealth, getModelApiBaseUrl } from '../services/api';
 
 // Nilai default harus dalam rentang yang diterima API:
 // Age 25-69, Annual_Income_USD 30000-188549, Daily_Commute_km 5-98.7,
@@ -34,7 +34,7 @@ const DEFAULT_FORM_VALUES = {
 };
 
 const MODELS = [
-  { name: 'ensemble', label: 'Ensemble', desc: 'XGBoost + CatBoost (akurasi terbaik)' },
+  { name: 'ensemble', label: 'Ensemble', desc: 'Soft voting XGBoost + CatBoost' },
   { name: 'xgboost', label: 'XGBoost', desc: 'Model gradient boosting berbasis tree' },
   { name: 'catboost', label: 'CatBoost', desc: 'Model gradient boosting Yandex' },
 ];
@@ -62,7 +62,7 @@ export default function PredictionPage() {
     let isMounted = true;
     async function checkApi() {
       try {
-        await getHealth();
+        await getHealth(selectedModel);
         if (isMounted) setApiReady(true);
       } catch {
         if (isMounted) setApiReady(false);
@@ -70,7 +70,7 @@ export default function PredictionPage() {
     }
     checkApi();
     return () => { isMounted = false; };
-  }, []);
+  }, [selectedModel]);
 
   const handleChange = (e) => {
     const { name, value, type } = e.target;
@@ -91,6 +91,7 @@ export default function PredictionPage() {
 
   const handleModelSelect = (modelName) => {
     setSelectedModel(modelName);
+    setApiReady(null);
     setPredictionState('idle');
     setResult(null);
     setErrorMessage('');
@@ -148,7 +149,9 @@ export default function PredictionPage() {
           <Info className="w-5 h-5 text-[#A97936] shrink-0 mt-0.5" />
           <div className="text-xs md:text-sm text-[#202522] leading-relaxed">
             <span className="font-semibold text-[#202522]">Informasi Layanan Backend: </span>
-            API FastAPI belum dapat diakses di <code className="px-1.5 py-0.5 rounded bg-white font-mono text-xs text-[#26352F]">{API_BASE_URL}</code>. Jika aplikasi dibuka dari browser, pastikan server FastAPI sedang berjalan dan konfigurasi CORS mengizinkan origin frontend.
+            API {selectedModel} belum dapat diakses di <code className="px-1.5 py-0.5 rounded bg-white font-mono text-xs text-[#26352F]">{selectedModel === 'ensemble'
+              ? `${getModelApiBaseUrl('xgboost')} dan ${getModelApiBaseUrl('catboost')}`
+              : getModelApiBaseUrl(selectedModel)}</code>. Pastikan layanan aktif dan konfigurasi CORS mengizinkan origin frontend.
           </div>
         </div>
       )}
@@ -582,6 +585,25 @@ export default function PredictionPage() {
                   </div>
                 )}
 
+                {result.models && (
+                  <div className="rounded-2xl border border-[#E5E3DE] p-4 space-y-2">
+                    <span className="text-xs font-semibold text-[#202522] block">
+                      Kontribusi Model (Soft Voting)
+                    </span>
+                    {result.models.map((model) => (
+                      <div key={model.model_name} className="flex justify-between gap-3 text-xs text-[#6B6E6A]">
+                        <span className="capitalize">{model.model_name}</span>
+                        <span>
+                          {(model.probability * 100).toFixed(1)}% · {model.prediction_label}
+                        </span>
+                      </div>
+                    ))}
+                    <p className="text-[11px] text-[#6B6E6A] pt-1">
+                      Probabilitas dan threshold ensemble adalah rata-rata dari kedua API.
+                    </p>
+                  </div>
+                )}
+
                 {/* Parameters Reviewed */}
                 <div className="pt-2 border-t border-[#E5E3DE] space-y-2 text-xs">
                   <span className="font-semibold text-[#202522] block">Ringkasan Fitur Dikirim:</span>
@@ -646,7 +668,7 @@ export default function PredictionPage() {
               <span>Tentang Inferensi Model</span>
             </h4>
             <p className="text-xs text-[#6B6E6A] leading-relaxed">
-              Prediksi dikirim ke API FastAPI yang telah di-deploy. API mendukung tiga model: XGBoost, CatBoost, dan Ensemble (kombinasi keduanya). Threshold klasifikasi dikembalikan langsung oleh API.
+              XGBoost dan CatBoost dijalankan melalui API Railway masing-masing. Mode Ensemble memanggil keduanya secara bersamaan, lalu menggabungkan probabilitas dan threshold dengan rata-rata (soft voting).
             </p>
             <div className="text-[11px] text-[#6B6E6A] pt-2 border-t border-[#E5E3DE] space-y-0.5">
               <div>Target: <span className="font-mono text-[#202522]">Will_Buy_EV (Yes / No)</span></div>

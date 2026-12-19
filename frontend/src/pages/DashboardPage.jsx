@@ -10,7 +10,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import localCsvUrl from '../../data/raw/predicting-electric-vehicle-purchases.csv?url';
+import localCsvUrl from '../../../data/raw/predicting-electric-vehicle-purchases.csv?url';
 
 const NUMERIC_FIELDS = [
   'Age',

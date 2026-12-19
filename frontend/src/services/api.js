@@ -1,4 +1,22 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://evmodel.onrender.com').replace(/\/$/, '');
+const DEFAULT_MODEL_NAME = 'xgboost';
+const MODEL_API_BASE_URLS = {
+  xgboost: (import.meta.env.VITE_XGBOOST_API_BASE_URL
+    || 'https://xgboost-evmodel-production.up.railway.app').replace(/\/+$/, ''),
+  catboost: (import.meta.env.VITE_CATBOOST_API_BASE_URL
+    || 'https://catboost-evmodel-production.up.railway.app').replace(/\/+$/, ''),
+};
+
+export function getModelApiBaseUrl(modelName = DEFAULT_MODEL_NAME) {
+  const baseUrl = MODEL_API_BASE_URLS[modelName];
+  if (!baseUrl) {
+    throw new Error(`Model '${modelName}' tidak memiliki URL API yang dikonfigurasi.`);
+  }
+  return baseUrl;
+}
+
+function getModelApiUrl(modelName, path) {
+  return `${getModelApiBaseUrl(modelName)}${path}`;
+}
 
 async function readResponse(response) {
   const contentType = response.headers.get('content-type') || '';
@@ -24,21 +42,25 @@ function getApiErrorMessage(detail, fallback) {
 /**
  * Memeriksa status root API.
  */
-export async function getHealth() {
-  const response = await fetch(`${API_BASE_URL}/`, {
-    headers: { 'Accept': 'application/json' },
-  });
-  if (!response.ok) {
-    throw new Error(`Health check failed with status ${response.status}`);
-  }
-  return readResponse(response);
+export async function getHealth(modelName = DEFAULT_MODEL_NAME) {
+  const modelNames = modelName === 'ensemble' ? ['xgboost', 'catboost'] : [modelName];
+  const responses = await Promise.all(modelNames.map(async (name) => {
+    const response = await fetch(getModelApiUrl(name, '/'), {
+      headers: { 'Accept': 'application/json' },
+    });
+    if (!response.ok) {
+      throw new Error(`Health check for ${name} failed with status ${response.status}`);
+    }
+    return [name, await readResponse(response)];
+  }));
+  return modelNames.length === 1 ? responses[0][1] : Object.fromEntries(responses);
 }
 
 /**
  * Memeriksa status kesehatan server backend dan ketersediaan model.
  */
-export async function getHealthDetail() {
-  const response = await fetch(`${API_BASE_URL}/health`, {
+export async function getHealthDetail(modelName = DEFAULT_MODEL_NAME) {
+  const response = await fetch(getModelApiUrl(modelName, '/health'), {
     headers: { 'Accept': 'application/json' },
   });
   if (!response.ok) {
@@ -51,8 +73,8 @@ export async function getHealthDetail() {
  * Mendapatkan daftar model machine learning yang didukung dan status ketersediaannya.
  * Response: { models: [{name, display_name, available, holdout_metrics}], artifact: {...} }
  */
-export async function getModels() {
-  const response = await fetch(`${API_BASE_URL}/models`, {
+export async function getModels(modelName = DEFAULT_MODEL_NAME) {
+  const response = await fetch(getModelApiUrl(modelName, '/models'), {
     headers: { 'Accept': 'application/json' },
   });
   if (!response.ok) {
@@ -64,8 +86,8 @@ export async function getModels() {
 /**
  * Mendapatkan skema fitur input untuk formulir prediksi dari backend.
  */
-export async function getFeatures() {
-  const response = await fetch(`${API_BASE_URL}/features`, {
+export async function getFeatures(modelName = DEFAULT_MODEL_NAME) {
+  const response = await fetch(getModelApiUrl(modelName, '/features'), {
     headers: { 'Accept': 'application/json' },
   });
   if (!response.ok) {
@@ -78,7 +100,7 @@ export async function getFeatures() {
  * Mengirimkan fitur ke model untuk mendapatkan hasil prediksi.
  * @param {string} modelName - 'xgboost' | 'catboost' | 'ensemble'
  * @param {object} features  - 13 fitur sesuai kontrak API (Customer schema)
- * @returns {{ model_name, prediction, prediction_label, probability, threshold }}
+ * @returns {{ model_name, prediction, prediction_label, probability, threshold, models? }}
  */
 export async function postPredict(modelName, features) {
   const validModels = ['xgboost', 'catboost', 'ensemble'];
@@ -86,9 +108,29 @@ export async function postPredict(modelName, features) {
     throw new Error(`Model '${modelName}' tidak dikenal. Pilihan: ${validModels.join(', ')}.`);
   }
 
+  if (modelName === 'ensemble') {
+    const [xgboost, catboost] = await Promise.all([
+      postPredict('xgboost', features),
+      postPredict('catboost', features),
+    ]);
+    const probability = (xgboost.probability + catboost.probability) / 2;
+    const threshold = (xgboost.threshold + catboost.threshold) / 2;
+    const prediction = Number(probability >= threshold);
+
+    return {
+      model_name: 'ensemble',
+      prediction,
+      prediction_label: prediction === 1 ? 'Yes' : 'No',
+      probability,
+      threshold,
+      models: [xgboost, catboost],
+    };
+  }
+
+  const apiBaseUrl = getModelApiBaseUrl(modelName);
   let response;
   try {
-    response = await fetch(`${API_BASE_URL}/predict`, {
+    response = await fetch(`${apiBaseUrl}/predict`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -100,7 +142,7 @@ export async function postPredict(modelName, features) {
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error(
-        `Tidak dapat menghubungi API di ${API_BASE_URL}. Periksa koneksi dan pastikan CORS FastAPI mengizinkan origin frontend.`,
+        `Tidak dapat menghubungi API ${modelName} di ${apiBaseUrl}. Periksa koneksi dan pastikan CORS FastAPI mengizinkan origin frontend.`,
       );
     }
     throw error;
@@ -130,4 +172,3 @@ export async function getDashboardData() {
   return response.json();
 }
 
-export { API_BASE_URL };
