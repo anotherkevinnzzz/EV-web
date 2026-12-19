@@ -8,6 +8,8 @@ pnpm-debug.log*
 lerna-debug.log*
 
 .env
+.env.*
+!.env.example
 
 node_modules
 dist
@@ -25,14 +27,26 @@ dist-ssr
 *.sln
 *.sw?
 
-.venv
+# Python environments and generated package artifacts
+.venv/
+venv/
+env/
+ENV/
+api/api-catboost/venv/
+api/api-xgboost/venv/
+.tox/
+*.egg-info/
+build/
+pip-wheel-metadata/
 __pycache__/
 *.py[cod]
 
 # Testing & Cache
 .pytest_cache/
+.ipynb_checkpoints/
 .coverage
 htmlcov/
+coverage/
 .ruff_cache/
 .mypy_cache/
 

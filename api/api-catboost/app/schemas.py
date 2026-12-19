@@ -62,8 +62,10 @@ class InputData(BaseModel):
 
 
 class PredictRequest(BaseModel):
-    model_name: Optional[str] = Field("ensemble", description="xgboost | catboost | ensemble")
-    features: Optional[InputData] = None
+    model_name: Optional[str] = Field(
+        None, description="Opsional; service ini selalu menggunakan model CatBoost."
+    )
+    features: InputData
 
 
 class BatchIn(BaseModel):

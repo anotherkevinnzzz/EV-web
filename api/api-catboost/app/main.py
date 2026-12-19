@@ -1,14 +1,13 @@
 from contextlib import asynccontextmanager
-from typing import Any, Dict
+from typing import Union
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import ValidationError
 
 from .config import ALLOWED_ORIGINS, DISPLAY_NAME, MODEL_NAME
 from .predictor import Predictor
-from .schemas import BatchIn, InputData, PredictionOut
+from .schemas import BatchIn, InputData, PredictRequest, PredictionOut
 
 state: dict = {}
 
@@ -83,27 +82,13 @@ def _build_prediction(prob: float, label: int, threshold: float) -> PredictionOu
 
 
 @app.post("/predict", response_model=PredictionOut)
-async def predict(request: Request):
+async def predict(payload: Union[PredictRequest, InputData]):
     p: Predictor = state.get("predictor")
     if not p:
         raise HTTPException(status_code=503, detail="Model belum siap")
 
-    try:
-        body: Dict[str, Any] = await request.json()
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid JSON format")
-
-    # Mendukung format: {"features": {...}} maupun format langsung: {Age: 35, ...}
-    # Field "model_name" (kalau dikirim) diabaikan karena service ini hanya melayani CatBoost.
-    if "features" in body and isinstance(body["features"], dict):
-        raw_features = body["features"]
-    else:
-        raw_features = {k: v for k, v in body.items() if k != "model_name"}
-
-    try:
-        validated = InputData(**raw_features)
-    except ValidationError as ve:
-        raise HTTPException(status_code=422, detail=ve.errors())
+    # Mendukung format langsung maupun envelope yang dipakai frontend.
+    validated = payload.features if isinstance(payload, PredictRequest) else payload
 
     try:
         df = pd.DataFrame([validated.model_dump()])
