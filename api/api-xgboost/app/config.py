@@ -14,3 +14,8 @@ ALLOWED_ORIGINS = [
     ).split(",")
     if o.strip()
 ]
+
+# Identitas model yang dilayani service ini (satu service = satu model)
+MODEL_NAME = "xgboost"
+MODEL_KEY = "xgb"
+DISPLAY_NAME = "XGBoost"

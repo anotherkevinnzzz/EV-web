@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
-from .config import ALLOWED_ORIGINS
+from .config import ALLOWED_ORIGINS, DISPLAY_NAME, MODEL_NAME
 from .predictor import Predictor
 from .schemas import BatchIn, InputData, PredictionOut
 
@@ -21,7 +21,7 @@ async def lifespan(app: FastAPI):
     state.clear()
 
 
-app = FastAPI(title="EV Prediction API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="EV Prediction API - XGBoost", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -35,19 +35,12 @@ app.add_middleware(
 
 @app.get("/")
 def health_check():
-    return {"status": "ok", "service": "EV Prediction API"}
+    return {"status": "ok", "service": "EV Prediction API", "model": MODEL_NAME}
 
 
 @app.get("/health")
 def health():
-    return {
-        "status": "ok",
-        "models": {
-            "xgboost": "ready",
-            "catboost": "ready",
-            "ensemble": "ready",
-        },
-    }
+    return {"status": "ok", "models": {MODEL_NAME: "ready"}}
 
 
 @app.get("/info")
@@ -56,10 +49,9 @@ def info():
     if not p:
         raise HTTPException(status_code=503, detail="Model belum dimuat")
     return {
-        "threshold": p.threshold,
-        "weight_xgb": p.w_xgb,
-        "models": ["xgboost", "catboost", "ensemble"],
-        "holdout": p.holdout,
+        "model": MODEL_NAME,
+        "threshold": p.get_threshold(),
+        "holdout": p.holdout.get(DISPLAY_NAME, {}),
         "trained_with": p.versions,
     }
 
@@ -72,27 +64,17 @@ def list_models():
     return {
         "models": [
             {
-                "name": "ensemble",
-                "display_name": "Ensemble",
-                "threshold": p.get_threshold("ensemble"),
-            },
-            {
-                "name": "xgboost",
-                "display_name": "XGBoost",
-                "threshold": p.get_threshold("xgboost"),
-            },
-            {
-                "name": "catboost",
-                "display_name": "CatBoost",
-                "threshold": p.get_threshold("catboost"),
-            },
+                "name": MODEL_NAME,
+                "display_name": DISPLAY_NAME,
+                "threshold": p.get_threshold(),
+            }
         ]
     }
 
 
-def _build_prediction(model_name: str, prob: float, label: int, threshold: float) -> PredictionOut:
+def _build_prediction(prob: float, label: int, threshold: float) -> PredictionOut:
     return PredictionOut(
-        model_name=model_name,
+        model_name=MODEL_NAME,
         probability=float(prob),
         prediction=int(label),
         prediction_label="Yes" if label == 1 else "No",
@@ -111,13 +93,11 @@ async def predict(request: Request):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON format")
 
-    # Mendukung format: {"model_name": "xgboost", "features": {...}}
-    # maupun format langsung: {Age: 35, ...}
+    # Mendukung format: {"features": {...}} maupun format langsung: {Age: 35, ...}
+    # Field "model_name" (kalau dikirim) diabaikan karena service ini hanya melayani XGBoost.
     if "features" in body and isinstance(body["features"], dict):
-        model_name = str(body.get("model_name", "ensemble"))
         raw_features = body["features"]
     else:
-        model_name = str(body.get("model_name", "ensemble"))
         raw_features = {k: v for k, v in body.items() if k != "model_name"}
 
     try:
@@ -127,11 +107,11 @@ async def predict(request: Request):
 
     try:
         df = pd.DataFrame([validated.model_dump()])
-        probs, labels, threshold = p.predict(df, model_name=model_name)
+        probs, labels, threshold = p.predict(df)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Gagal memprediksi: {e}")
 
-    return _build_prediction(model_name, probs[0], labels[0], threshold)
+    return _build_prediction(probs[0], labels[0], threshold)
 
 
 @app.post("/predict/batch", response_model=list[PredictionOut])
@@ -140,14 +120,10 @@ def predict_batch(batch: BatchIn):
     if not p:
         raise HTTPException(status_code=503, detail="Model belum siap")
 
-    model_name = batch.model_name or "ensemble"
     try:
         df = pd.DataFrame([item.model_dump() for item in batch.items])
-        probs, labels, threshold = p.predict(df, model_name=model_name)
+        probs, labels, threshold = p.predict(df)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Gagal memprediksi: {e}")
 
-    return [
-        _build_prediction(model_name, prob, label, threshold)
-        for prob, label in zip(probs, labels)
-    ]
+    return [_build_prediction(prob, label, threshold) for prob, label in zip(probs, labels)]

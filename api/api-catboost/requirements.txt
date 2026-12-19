@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+pydantic>=2
+pandas==2.3.3
+numpy==1.26.4
+scikit-learn==1.6.1
+joblib
+# samakan dengan versi saat training: pip show catboost
+catboost==1.2.10
