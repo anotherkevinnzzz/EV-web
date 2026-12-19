@@ -28,13 +28,20 @@ Pastikan Node.js dan npm sudah terpasang. Dari folder proyek:
 ```powershell
 cd frontend
 npm ci
-$env:VITE_API_BASE_URL = "http://127.0.0.1:8000"
+$env:VITE_XGBOOST_API_BASE_URL = "http://127.0.0.1:8000"
+$env:VITE_CATBOOST_API_BASE_URL = "http://127.0.0.1:8001"
 npm run dev
 ```
 
 Buka alamat yang ditampilkan Vite, biasanya `http://localhost:5173`.
-Variabel `VITE_API_BASE_URL` menunjuk ke alamat API. Kalau tidak diatur, website
-menggunakan API default yang tercantum di `frontend/src/services/api.js`.
+Frontend mengirim prediksi ke API sesuai model yang dipilih. URL default-nya
+adalah API XGBoost dan CatBoost di Railway; kedua variabel di atas hanya perlu
+diatur jika ingin menggunakan service lokal atau URL deployment lain.
+Pilihan **Ensemble** memanggil kedua API secara bersamaan dan merata-ratakan
+probabilitas serta threshold (soft voting), jadi kedua service harus aktif.
+Jika frontend juga di-deploy, tambahkan origin frontend (misalnya
+`https://nama-aplikasi.example`) ke `ALLOWED_ORIGINS` pada service XGBoost dan
+`CORS_ORIGINS` pada service CatBoost di Railway agar browser dapat mengakses API.
 
 ## Menjalankan API XGBoost
 
@@ -51,9 +58,7 @@ API akan memuat model dari folder `api/api-xgboost/model`. Untuk mengecek status
 buka `http://127.0.0.1:8000/health`. Dokumentasi endpoint tersedia di
 `http://127.0.0.1:8000/docs`.
 
-Frontend mengirim permintaan prediksi dengan pilihan model. Saat memakai API
-XGBoost ini, pilih **XGBoost**; service ini tidak menjalankan CatBoost atau
-ensemble.
+Saat menggunakan service lokal, pilih **XGBoost** pada dashboard prediksi.
 
 ## Menjalankan API CatBoost
 
@@ -66,10 +71,10 @@ $env:ALLOWED_ORIGINS = "http://localhost:5173"
 uv run uvicorn app.main:app --host 0.0.0.0 --port 8001
 ```
 
-Atur `VITE_API_BASE_URL` ke alamat service yang ingin dipakai sebelum menjalankan
-frontend. Ganti port API bila 8000 atau 8001 sedang digunakan. Kedua service perlu
-diatur satu per satu; menjalankan salah satunya tidak otomatis menjalankan yang
-lain.
+Saat menggunakan service lokal, atur `VITE_CATBOOST_API_BASE_URL` ke alamat
+service CatBoost sebelum menjalankan frontend. Ganti port API bila 8000 atau
+8001 sedang digunakan. Kedua service perlu dijalankan satu per satu; menjalankan
+salah satunya tidak otomatis menjalankan yang lain.
 
 ## Menjalankan test
 

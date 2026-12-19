@@ -18,13 +18,13 @@ pisahkan dengan koma). Model dimuat sekali saat startup.
 
 ## Endpoint
 
-| Method | Path        | Isi                                                                     |
-|--------|-------------|-------------------------------------------------------------------------|
-| GET    | `/`         | nama, versi, `status: running`                                          |
-| GET    | `/health`   | `ok` / `degraded` + status `ready`/`unavailable` per model              |
-| GET    | `/models`   | `xgboost`, `catboost`, `ensemble` + metrik holdout + info artefak       |
-| GET    | `/features` | skema 13 input untuk form: label, tipe, batas, opsi kategori            |
-| POST   | `/predict`  | prediksi satu calon pembeli                                             |
+| Method | Path        | Isi                                                               |
+| ------ | ----------- | ----------------------------------------------------------------- |
+| GET    | `/`         | nama, versi, `status: running`                                    |
+| GET    | `/health`   | `ok` / `degraded` + status `ready`/`unavailable` per model        |
+| GET    | `/models`   | `xgboost`, `catboost`, `ensemble` + metrik holdout + info artefak |
+| GET    | `/features` | skema 13 input untuk form: label, tipe, batas, opsi kategori      |
+| POST   | `/predict`  | prediksi satu calon pembeli                                       |
 
 ```http
 POST /predict
@@ -49,7 +49,7 @@ POST /predict
 Error selalu berbentuk `{"detail": {"code", "message", "errors"?}}`:
 
 | Status | `code`              | Kapan                                                                  |
-|--------|---------------------|------------------------------------------------------------------------|
+| ------ | ------------------- | ---------------------------------------------------------------------- |
 | 400    | `INVALID_REQUEST`   | body bukan JSON / bentuk request salah                                 |
 | 404    | `MODEL_NOT_FOUND`   | `model_name` bukan `xgboost` / `catboost` / `ensemble`                 |
 | 422    | `INVALID_FEATURES`  | fitur hilang, tipe salah, di luar rentang, kategori asing, field asing |
@@ -57,8 +57,7 @@ Error selalu berbentuk `{"detail": {"code", "message", "errors"?}}`:
 | 500    | `PREDICTION_ERROR`  | inference gagal (detail hanya di log server)                           |
 
 ```json
-{"detail": {"code": "INVALID_FEATURES", "message": "Periksa kembali input yang diberikan.",
-            "errors": [{"field": "features.Number_of_Cars_Owned", "message": "Input should be greater than or equal to 1"}]}}
+{ "detail": { "code": "INVALID_FEATURES", "message": "Periksa kembali input yang diberikan.", "errors": [{ "field": "features.Number_of_Cars_Owned", "message": "Input should be greater than or equal to 1" }] } }
 ```
 
 ## Catatan untuk tim frontend (beda dari draft kontrak awal)
@@ -71,17 +70,18 @@ Error selalu berbentuk `{"detail": {"code", "message", "errors"?}}`:
 3. **Batas input = rentang data training**, nilai di luar rentang ditolak 422. Ambil dari `GET /features`, jangan dari
    `public/data/dashboard.json`, karena batas di sana lebih lebar dari data:
 
-   | Fitur                          | API (data training) | `dashboard.json` |
-   |--------------------------------|---------------------|------------------|
-   | `Age`                          | 25–69               | 18–80            |
-   | `Annual_Income_USD`            | 30000–188549        | 15000–250000     |
-   | `Daily_Commute_km`             | 5–98.7              | 1–150            |
-   | `Number_of_Cars_Owned`         | 1–4                 | 0–5              |
-   | `Charging_Stations_Near_Home`  | 0–14                | 0–20             |
-   | `Charging_Stations_Near_Work`  | 0–19                | 0–20             |
+   | Fitur                         | API (data training) | `dashboard.json` |
+   | ----------------------------- | ------------------- | ---------------- |
+   | `Age`                         | 25–69               | 18–80            |
+   | `Annual_Income_USD`           | 30000–188549        | 15000–250000     |
+   | `Daily_Commute_km`            | 5–98.7              | 1–150            |
+   | `Number_of_Cars_Owned`        | 1–4                 | 0–5              |
+   | `Charging_Stations_Near_Home` | 0–14                | 0–20             |
+   | `Charging_Stations_Near_Work` | 0–19                | 0–20             |
 
    `Number_of_Cars_Owned = 0` tidak pernah ada di data (fitur `Income_per_Car` jadi tak terdefinisi).
    `Annual_Income_USD` harus bilangan bulat. `Daily_Commute_km` dibulatkan ke 0,1 km.
+
 4. **`detail` error berupa objek**. `services/api.js` saat ini menampilkan `JSON.stringify(detail)`. Pesan untuk
    pengguna ada di `detail.message`, dan field yang bermasalah ada di `detail.errors[].field`.
 5. `/models` juga mengembalikan `holdout_metrics` dan `artifact` (commit + waktu training) untuk menelusuri model
@@ -97,16 +97,16 @@ Error selalu berbentuk `{"detail": {"code", "message", "errors"?}}`:
 Holdout 20% stratified (133,733 baris, tidak dipakai untuk training/tuning). Skor dihitung di CPU dari data mentah
 dan artefak `model/`, jadi sama persis dengan prediksi API.
 
-| Model    | ROC-AUC (CI95 bootstrap)  | PR-AUC | F1     | Precision | Recall | Brier  | Threshold |
-|----------|---------------------------|--------|--------|-----------|--------|--------|-----------|
-| XGBoost  | 0.9430 [0.9417, 0.9443]   | 0.7643 | 0.7189 | 0.6530    | 0.7996 | 0.0704 | 0.3526    |
-| CatBoost | 0.9429 [0.9416, 0.9441]   | 0.7638 | 0.7187 | 0.6548    | 0.7964 | 0.0705 | 0.3551    |
-| Ensemble | 0.9432 [0.9419, 0.9445]   | 0.7652 | 0.7191 | 0.6526    | 0.8007 | 0.0703 | 0.3519    |
+| Model    | ROC-AUC (CI95 bootstrap) | PR-AUC | F1     | Precision | Recall | Brier  | Threshold |
+| -------- | ------------------------ | ------ | ------ | --------- | ------ | ------ | --------- |
+| XGBoost  | 0.9430 [0.9417, 0.9443]  | 0.7643 | 0.7189 | 0.6530    | 0.7996 | 0.0704 | 0.3526    |
+| CatBoost | 0.9429 [0.9416, 0.9441]  | 0.7638 | 0.7187 | 0.6548    | 0.7964 | 0.0705 | 0.3551    |
+| Ensemble | 0.9432 [0.9419, 0.9445]  | 0.7652 | 0.7191 | 0.6526    | 0.8007 | 0.0703 | 0.3519    |
 
 Seed dipilih per algoritma dari 3 seed yang dilatih (42, 43, 44) berdasarkan ROC-AUC holdout:
 
 | Seed | XGBoost  | CatBoost |
-|------|----------|----------|
+| ---- | -------- | -------- |
 | 42   | 0.942980 | 0.942796 |
 | 43   | 0.942982 | 0.942874 |
 | 44   | 0.942943 | 0.942798 |
